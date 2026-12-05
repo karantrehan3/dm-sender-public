@@ -972,6 +972,46 @@
       :root[data-theme="dark"] main a:not(.btn) {
         color: #8fb4ee;
       }
+      .uses {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem;
+      }
+      .use {
+        padding: 1.3rem;
+        border: 1.5px solid var(--line);
+        border-top: 4px solid var(--red);
+        border-radius: 0.8rem;
+        background: var(--card);
+        transition: transform 0.3s var(--ease);
+      }
+      .use:nth-child(3n + 2) {
+        border-top-color: var(--blue);
+      }
+      .use:nth-child(3n) {
+        border-top-color: var(--green);
+      }
+      .use:hover {
+        transform: translateY(-3px);
+      }
+      .use h3 {
+        margin: 0 0 0.45rem;
+      }
+      .use p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+      @media (max-width: 900px) {
+        .uses {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 600px) {
+        .uses {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
     </style>
   </head>
   <body>
@@ -1380,6 +1420,50 @@
                   concurrency and retries so nothing is dropped.
                 </p>
               </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="uses" aria-labelledby="uses-title">
+        <div class="wrap">
+          <p class="kicker">When you'd reach for it</p>
+          <h2 id="uses-title">A personal DM, <em>sent to many.</em></h2>
+          <div class="uses">
+            <article class="use reveal">
+              <h3>Announcements that get read</h3>
+              <p>
+                Send HR or leadership updates as a personal DM instead of a
+                channel post that gets buried.
+              </p>
+            </article>
+            <article class="use reveal">
+              <h3>Onboarding nudges</h3>
+              <p>
+                Welcome messages and first-week reminders, scheduled for the day
+                they're needed.
+              </p>
+            </article>
+            <article class="use reveal">
+              <h3>Events and surveys</h3>
+              <p>
+                Remind people before an event, then ask for feedback after it.
+              </p>
+            </article>
+            <article class="use reveal">
+              <h3>Only the people who matter</h3>
+              <p>Filter the workspace and message just that group.</p>
+            </article>
+            <article class="use reveal">
+              <h3>At the right time</h3>
+              <p>Schedule a send for later so it lands during working hours.</p>
+            </article>
+            <article class="use reveal">
+              <h3>Large workspaces</h3>
+              <p>
+                Hundreds of DMs go out through a rate-limited queue that stays
+                inside Slack's limits.
+              </p>
             </article>
           </div>
         </div>
