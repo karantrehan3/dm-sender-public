@@ -960,6 +960,18 @@
           scroll-behavior: auto;
         }
       }
+      /* contrast fixes */
+      :root:not([data-theme="dark"]) .postmark,
+      :root:not([data-theme="dark"]) .kicker {
+        color: #b32e2e;
+      }
+      :root[data-theme="dark"] .postmark,
+      :root[data-theme="dark"] .kicker {
+        color: #f07a7a;
+      }
+      :root[data-theme="dark"] main a:not(.btn) {
+        color: #8fb4ee;
+      }
     </style>
   </head>
   <body>
