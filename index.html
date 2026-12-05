@@ -3,651 +3,1607 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Slack DM Sender &#8212; schedule and send direct messages as you</title>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; frame-src https://www.youtube-nocookie.com https://whimsical.com; base-uri 'none'; form-action 'none'"
+    />
+    <title>DM-Sender: a Slack bot that sends direct messages as you</title>
     <meta
       name="description"
-      content="A Slack bot that sends direct messages as you &#8212; pick recipients with filters, fire immediately or schedule for later, with OAuth, an access-control layer, and BullMQ rate limiting."
+      content="A Slack bot that sends direct messages from your own account: pick recipients with filters, send now or schedule for later, all paced by a Redis-backed queue so you stay inside Slack's rate limits."
     />
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%AC%3C/text%3E%3C/svg%3E"
+    <meta
+      property="og:title"
+      content="DM-Sender: your message, their DMs, sent as you"
     />
-    <meta property="og:title" content="Slack DM Sender" />
     <meta
       property="og:description"
-      content="Send and schedule Slack direct messages as you &#8212; filtered recipients, OAuth, and BullMQ rate limiting."
+      content="Filter recipients, send now or schedule for later, rate-limited by BullMQ. A Slack bot that DMs as you."
     />
-    <meta property="og:image" content="src/images/SlackDM%20Sender%20YT%20Thumbnail.png" />
     <meta property="og:type" content="website" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='6' width='28' height='20' rx='3' fill='%23d23c3c'/%3E%3Cpath d='m3 8 13 9 13-9' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3C/svg%3E"
+    />
+    <script>
+      (function () {
+        var t = localStorage.getItem("theme");
+        if (t !== "light" && t !== "dark")
+          t = matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        document.documentElement.setAttribute("data-theme", t);
+      })();
+    </script>
     <style>
-      /* ── Tokens ── */
       :root {
-        --bg: #1a0d1e;
-        --surface: #241428;
-        --surface-raised: #2e1a33;
-        --border: #3d2442;
-        --border-hover: #5c3862;
-        --text: #f4ecf5;
-        --text-secondary: #b89cba;
-        --accent: #611f69;
-        --accent-bright: #7c3085;
-        --accent-glow: rgba(97, 31, 105, .25);
-        --green: #2eb67d;
-        --green-bright: #4ad295;
-        --green-subtle: rgba(46, 182, 125, .1);
-        --green-glow: rgba(46, 182, 125, .2);
-        --yellow: #ecb22e;
-        --blue: #36c5f0;
-        --red: #e01e5a;
-        --queue-bar: #7c3085;
-        --mock-bg: #0f0a12;
-        --mock-surface: #1a1020;
-        --mock-border: #2e1a33;
-        --radius: 14px;
-        --radius-sm: 8px;
-        --space: clamp(4rem, 3rem + 5vw, 7rem);
-        --ease: cubic-bezier(.16, 1, .3, 1);
-        --mono: 'SF Mono', 'Cascadia Code', 'JetBrains Mono', ui-monospace, 'Fira Code', monospace;
-        --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
-      }
-
-      @media (prefers-color-scheme: light) {
-        :root {
-          --bg: #f7f3f8;
-          --surface: #ffffff;
-          --surface-raised: #f0eaf2;
-          --border: #d6c8da;
-          --border-hover: #b09ab5;
-          --text: #1a0d1e;
-          --text-secondary: #6b5570;
-          --accent: #611f69;
-          --accent-bright: #7c3085;
-          --accent-glow: rgba(97, 31, 105, .1);
-          --green: #1a8f5c;
-          --green-bright: #148a55;
-          --green-subtle: rgba(26, 143, 92, .08);
-          --green-glow: rgba(26, 143, 92, .1);
-          --yellow: #c4941f;
-          --blue: #1f9fc4;
-          --red: #c0184e;
-          --queue-bar: #7c3085;
-          --mock-bg: #0f0a12;
-          --mock-surface: #1a1020;
-          --mock-border: #2e1a33;
-        }
+        --paper: #f6f0e1;
+        --card: #fffaf0;
+        --ink: #1b1d2a;
+        --muted: #5f5d6b;
+        --line: #e2d8c3;
+        --navy: #1d2b53;
+        --red: #d23c3c;
+        --blue: #2f5fa7;
+        --green: #2e8b57;
+        --gold: #c99a2e;
+        --slab:
+          Rockwell, "Roboto Slab", "American Typewriter", "Courier New",
+          Georgia, serif;
+        --sans: ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --mono: "Courier Prime", "Courier New", ui-monospace, monospace;
+        --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        --space: clamp(4.5rem, 3rem + 5vw, 8rem);
+        --stripe: repeating-linear-gradient(
+          -45deg,
+          var(--red) 0 14px,
+          transparent 14px 22px,
+          var(--blue) 22px 36px,
+          transparent 36px 44px
+        );
+        color-scheme: light;
       }
       :root[data-theme="dark"] {
-        --bg: #1a0d1e; --surface: #241428; --surface-raised: #2e1a33;
-        --border: #3d2442; --border-hover: #5c3862; --text: #f4ecf5;
-        --text-secondary: #b89cba; --accent: #611f69; --accent-bright: #7c3085;
-        --accent-glow: rgba(97,31,105,.25); --green: #2eb67d; --green-bright: #4ad295;
-        --green-subtle: rgba(46,182,125,.1); --green-glow: rgba(46,182,125,.2);
-        --yellow: #ecb22e; --blue: #36c5f0; --red: #e01e5a;
-        --queue-bar: #7c3085; --mock-bg: #0f0a12; --mock-surface: #1a1020; --mock-border: #2e1a33;
+        --paper: #141a2e;
+        --card: #1c2440;
+        --ink: #f3eddd;
+        --muted: #a9a6b8;
+        --line: #2c365a;
+        --navy: #f3eddd;
+        color-scheme: dark;
       }
-      :root[data-theme="light"] {
-        --bg: #f7f3f8; --surface: #ffffff; --surface-raised: #f0eaf2;
-        --border: #d6c8da; --border-hover: #b09ab5; --text: #1a0d1e;
-        --text-secondary: #6b5570; --accent: #611f69; --accent-bright: #7c3085;
-        --accent-glow: rgba(97,31,105,.1); --green: #1a8f5c; --green-bright: #148a55;
-        --green-subtle: rgba(26,143,92,.08); --green-glow: rgba(26,143,92,.1);
-        --yellow: #c4941f; --blue: #1f9fc4; --red: #c0184e;
-        --queue-bar: #7c3085; --mock-bg: #0f0a12; --mock-surface: #1a1020; --mock-border: #2e1a33;
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
       }
-
-      /* ── Reset & base ── */
-      *, *::before, *::after { box-sizing: border-box; }
-      html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-      body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); line-height: 1.6; }
-      a { color: inherit; }
-
-      .wrap { max-width: 1160px; margin: 0 auto; padding: 0 1.5rem; }
-
-      /* ── Portfolio nav ── */
-      .nav-home { position: fixed; top: 1rem; left: 1rem; z-index: 50; display: flex; gap: .5rem; }
-      .nav-btn {
-        display: inline-flex; align-items: center; gap: .35rem; padding: .5rem .9rem;
-        border-radius: 999px; font-size: .85rem; font-weight: 600; font-family: var(--sans);
-        text-decoration: none; color: var(--text); background: color-mix(in srgb, var(--surface) 82%, transparent);
-        border: 1px solid var(--border); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-        transition: transform .2s var(--ease), border-color .2s var(--ease);
+      html {
+        scroll-behavior: smooth;
+        -webkit-font-smoothing: antialiased;
       }
-      .nav-btn:hover { transform: translateY(-2px); border-color: var(--accent-bright); }
-      .nav-label { }
-      .has-nav .hero { padding-top: clamp(5rem, 3.5rem + 5vw, 7.5rem); }
-
-      /* ── Hero ── */
-      .hero { position: relative; padding: clamp(3.5rem, 2rem + 5vw, 6rem) 0 var(--space); overflow: hidden; }
-      .hero::before {
-        content: ''; position: absolute; top: -260px; left: 50%; transform: translateX(-50%);
-        width: 900px; height: 520px;
-        background: radial-gradient(50% 50% at 50% 50%, var(--accent-glow), transparent 70%);
-        pointer-events: none;
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font: 16.5px/1.65 var(--sans);
       }
-      .hero-inner { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: center; }
-      .hero-text h1 {
-        font-size: clamp(2.2rem, 1rem + 4.5vw, 3.6rem); font-weight: 800;
-        letter-spacing: -.03em; line-height: 1.08; margin: 0; text-wrap: balance;
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0 0 auto;
+        height: 8px;
+        z-index: 30;
+        background: var(--stripe);
       }
-      .hero-text h1 .h1-accent { color: var(--accent-bright); }
-      .hero-text .tagline {
-        color: var(--text-secondary); font-size: clamp(1rem, .9rem + .5vw, 1.2rem);
-        margin: 1rem 0 0; max-width: 40ch; text-wrap: pretty;
+      a {
+        color: inherit;
       }
-      .hero-actions { display: flex; gap: .7rem; flex-wrap: wrap; margin-top: 1.8rem; }
-      .hero-stack {
-        display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.2rem;
-        color: var(--text-secondary); font-size: .82rem;
+      code {
+        font: 0.9em var(--mono);
       }
-      .hero-stack span {
-        padding: .2rem .6rem; border-radius: 6px; background: var(--accent-glow);
-        color: var(--accent-bright); font-weight: 500; font-size: .78rem; letter-spacing: .01em;
+      [hidden] {
+        display: none !important;
       }
-      .private-badge {
-        display: inline-flex; align-items: center; gap: .35rem;
-        margin-top: 1rem; padding: .35rem .75rem; border-radius: 6px;
-        background: var(--green-subtle); color: var(--green); font-size: .8rem; font-weight: 600;
+      :focus-visible {
+        outline: 3px solid var(--blue);
+        outline-offset: 3px;
       }
-      .private-badge svg { width: 14px; height: 14px; flex-shrink: 0; }
-
-      .btn {
-        display: inline-flex; align-items: center; gap: .45rem; padding: .75rem 1.4rem;
-        border-radius: 10px; font-weight: 600; font-size: .92rem; text-decoration: none;
-        border: 1px solid transparent; cursor: pointer;
-        transition: transform .15s var(--ease), background .15s var(--ease), border-color .15s var(--ease), box-shadow .15s var(--ease);
+      .wrap {
+        max-width: 1160px;
+        margin: 0 auto;
+        padding: 0 1.25rem;
       }
-      .btn:hover { transform: translateY(-1px); }
-      .btn:active { transform: scale(.97); }
-      .btn-primary { background: var(--accent); color: #fff; }
-      .btn-primary:hover { background: var(--accent-bright); box-shadow: 0 4px 20px var(--accent-glow); }
-      .btn-ghost { border-color: var(--border); color: var(--text); background: var(--surface); }
-      .btn-ghost:hover { border-color: var(--border-hover); }
-
-      /* ── Mock Slack UI ── */
-      .mock-window {
-        border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
-        box-shadow: 0 8px 40px rgba(0,0,0,.3), 0 0 0 1px var(--accent-glow);
-        background: var(--mock-bg);
+      .ic {
+        width: 1.1rem;
+        height: 1.1rem;
+        flex: none;
       }
-      .mock-bar {
-        display: flex; align-items: center; gap: 6px; padding: .6rem .9rem;
-        background: var(--surface); border-bottom: 1px solid var(--border);
+      .bar {
+        position: sticky;
+        top: 8px;
+        z-index: 20;
+        background: color-mix(in srgb, var(--paper) 88%, transparent);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--line);
       }
-      .mock-dot { width: 10px; height: 10px; border-radius: 50%; }
-      .mock-dot--r { background: var(--red); }
-      .mock-dot--y { background: var(--yellow); }
-      .mock-dot--g { background: var(--green); }
-      .mock-title {
-        flex: 1; text-align: center; font-size: .72rem; font-family: var(--mono);
-        color: var(--text-secondary); letter-spacing: .02em;
+      .bar .wrap {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        height: 4rem;
       }
-      .mock-body {
-        padding: 1rem 1.1rem; min-height: 220px; font-family: var(--sans);
-        font-size: .85rem; line-height: 1.5; color: var(--text);
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        font: 700 1.15rem var(--slab);
+        text-decoration: none;
       }
-
-      /* Mock Slack thread */
-      .mock-msg {
-        display: flex; gap: .6rem; margin-bottom: .7rem; opacity: 0;
-        transform: translateY(6px); transition: opacity .3s var(--ease), transform .3s var(--ease);
+      .brand .env {
+        display: grid;
+        place-items: center;
+        width: 2.1rem;
+        height: 2.1rem;
+        border-radius: 0.4rem;
+        background: var(--red);
+        color: #fff;
+        transform: rotate(-6deg);
       }
-      .mock-msg.visible { opacity: 1; transform: translateY(0); }
-      .mock-avatar {
-        width: 28px; height: 28px; border-radius: 6px; flex-shrink: 0; display: grid;
-        place-items: center; font-size: .7rem; font-weight: 700; color: #fff;
+      .links {
+        display: flex;
+        gap: 0.2rem;
+        margin-left: auto;
       }
-      .mock-msg-header { display: flex; align-items: baseline; gap: .4rem; margin-bottom: .15rem; }
-      .mock-name { font-weight: 700; font-size: .78rem; color: var(--text); }
-      .mock-badge { font-size: .6rem; color: var(--text-secondary); background: var(--surface-raised); padding: .05rem .3rem; border-radius: 3px; font-weight: 600; }
-      .mock-time { font-size: .65rem; color: var(--text-secondary); }
-      .mock-msg-text { font-size: .78rem; color: var(--text); line-height: 1.45; }
-
-      .mock-actions {
-        display: flex; gap: .4rem; margin-top: .5rem; opacity: 0;
-        transition: opacity .3s var(--ease);
+      .links a {
+        padding: 0.35rem 0.7rem;
+        border-radius: 0.4rem;
+        color: var(--muted);
+        font: 600 0.86rem var(--sans);
+        text-decoration: none;
       }
-      .mock-actions.visible { opacity: 1; }
-      .mock-action-btn {
-        padding: .3rem .7rem; border-radius: 5px; font-size: .72rem; font-weight: 700;
-        border: 1px solid var(--mock-border); cursor: default; background: var(--mock-surface);
-        color: var(--text); transition: background .15s var(--ease), border-color .15s var(--ease);
+      .links a:hover {
+        color: var(--ink);
+        background: var(--card);
       }
-      .mock-action-btn.btn-green { background: var(--green); color: #fff; border-color: var(--green); }
-      .mock-action-btn.highlight { border-color: var(--green); box-shadow: 0 0 8px var(--green-glow); }
-
-      .mock-report {
-        font-size: .72rem; color: var(--text-secondary); line-height: 1.5;
-        padding-top: .5rem; border-top: 1px solid var(--mock-border); margin-top: .6rem;
-        opacity: 0; transition: opacity .3s var(--ease);
+      .icon-btn {
+        display: inline-grid;
+        place-items: center;
+        width: 2.4rem;
+        height: 2.4rem;
+        border: 1.5px solid var(--line);
+        border-radius: 0.5rem;
+        background: var(--card);
+        color: var(--ink);
+        cursor: pointer;
+        text-decoration: none;
       }
-      .mock-report.visible { opacity: 1; }
-      .mock-report .stat-ok { color: var(--green); font-weight: 600; }
-      .mock-report .stat-label { color: var(--text); font-weight: 600; }
-
-      /* ── Sections ── */
-      section { padding: var(--space) 0; border-top: 1px solid var(--border); }
-      .section-label {
-        font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
-        color: var(--accent-bright); margin: 0 0 .6rem;
+      .icon-btn:hover {
+        border-color: var(--red);
       }
-      h2 {
-        font-size: clamp(1.5rem, 1.1rem + 1.5vw, 2.2rem); font-weight: 700;
-        letter-spacing: -.02em; margin: 0 0 2rem; text-wrap: balance;
+      .nav-home {
+        display: flex;
+        gap: 0.4rem;
       }
-
-      /* ── Feature cards ── */
-      .feat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
-      .feat-card {
-        background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-        padding: 1.4rem; transition: transform .2s var(--ease), border-color .25s var(--ease), box-shadow .25s var(--ease);
+      .nav-home a {
+        padding: 0.3rem 0.7rem;
+        border: 1.5px solid var(--line);
+        border-radius: 0.4rem;
+        background: var(--card);
+        font: 700 0.76rem var(--sans);
+        text-decoration: none;
       }
-      .feat-card:hover { transform: translateY(-3px); border-color: var(--border-hover); box-shadow: 0 8px 30px rgba(0,0,0,.15); }
-      .feat-card h3 { margin: 0 0 .4rem; font-size: 1.05rem; display: flex; align-items: center; gap: .5rem; }
-      .feat-icon {
-        width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center;
-        font-size: .95rem; flex-shrink: 0;
+      .when-dark {
+        display: none;
       }
-      .feat-icon--purple { background: var(--accent-glow); }
-      .feat-icon--green { background: var(--green-subtle); }
-      .feat-card p { color: var(--text-secondary); font-size: .88rem; margin: 0; text-wrap: pretty; }
-
-      /* ── How it works ── */
-      .flow-steps { display: flex; flex-direction: column; gap: 0; position: relative; }
-      .flow-step {
-        display: grid; grid-template-columns: 56px 1fr; gap: 1.2rem; align-items: start;
-        position: relative; padding-bottom: 2rem;
+      :root[data-theme="dark"] .when-dark {
+        display: block;
       }
-      .flow-step:last-child { padding-bottom: 0; }
-      .flow-step:last-child .flow-line { display: none; }
-      .flow-marker {
-        position: relative; z-index: 2; width: 40px; height: 40px; border-radius: 10px;
-        display: grid; place-items: center; font-weight: 700; font-size: .85rem;
-        background: var(--accent); color: #fff; justify-self: center;
-        box-shadow: 0 0 0 4px var(--bg), 0 0 20px var(--accent-glow);
+      :root[data-theme="dark"] .when-light {
+        display: none;
       }
-      .flow-marker.done { background: var(--green); box-shadow: 0 0 0 4px var(--bg), 0 0 20px var(--green-glow); }
-      .flow-line {
-        position: absolute; left: 50%; top: 40px; bottom: 0; width: 2px;
-        background: var(--border); transform: translateX(-50%); z-index: 1;
-      }
-      .flow-line-fill {
-        position: absolute; top: 0; left: 0; width: 100%; height: 0;
-        background: linear-gradient(to bottom, var(--accent-bright), var(--green));
-        transition: height .6s var(--ease);
-      }
-      .flow-content h3 { margin: 0 0 .25rem; font-size: 1rem; }
-      .flow-content p { margin: 0; color: var(--text-secondary); font-size: .88rem; }
-
-      /* ── Demo ── */
-      .frame {
-        position: relative; width: 100%; padding-top: 56.25%; border-radius: var(--radius);
-        overflow: hidden; border: 1px solid var(--border); background: #000;
-      }
-      .frame iframe {
-        position: absolute; inset: 0; width: 100%; height: 100%; border: 0;
-      }
-      .demo-cta {
-        display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;
-      }
-      .demo-cta p { margin: 0; color: var(--text-secondary); font-size: .92rem; }
-
-      /* ── Architecture (Whimsical embed reuses .frame) ── */
-
-      /* ── Private source note ── */
-      .note {
-        background: var(--surface); border: 1px solid var(--border);
-        border-left: 3px solid var(--accent-bright); border-radius: var(--radius);
-        padding: 1.2rem 1.4rem; margin-top: 1.5rem;
-      }
-      .note p { margin: 0; color: var(--text-secondary); font-size: .9rem; }
-      .note strong { color: var(--text); }
-      .note a { color: var(--accent-bright); }
-
-      /* ── Scroll reveal ── */
-      .reveal { opacity: 0; transform: translateY(20px); transition: opacity .5s var(--ease), transform .5s var(--ease); }
-      .reveal.visible { opacity: 1; transform: translateY(0); }
-
-      /* ── Footer ── */
-      footer {
-        text-align: center; color: var(--text-secondary); padding: 2.5rem 0;
-        border-top: 1px solid var(--border); font-size: .85rem;
-      }
-      footer a { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--border); }
-      footer a:hover { border-color: var(--accent-bright); }
-      footer p { margin: .3rem 0; }
-
-      /* ── Responsive ── */
-      @media (max-width: 860px) {
-        .nav-label { display: none; }
-        .nav-btn { padding: .5rem .6rem; }
-        .hero-inner { grid-template-columns: 1fr; text-align: center; }
-        .hero-text .tagline { margin-left: auto; margin-right: auto; }
-        .hero-actions { justify-content: center; }
-        .hero-stack { justify-content: center; }
-        .private-badge { margin-left: auto; margin-right: auto; }
-        .feat-grid { grid-template-columns: 1fr; }
-        .flow-step { grid-template-columns: 44px 1fr; gap: .8rem; }
-        .demo-cta { flex-direction: column; text-align: center; }
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
-        html { scroll-behavior: auto; }
-        .reveal { opacity: 1; transform: none; }
-        .mock-msg { opacity: 1; transform: none; }
-        .mock-actions { opacity: 1; }
-        .mock-report { opacity: 1; }
-      }
-
-      /* ── Keep mock window dark in light mode ── */
-      @media (prefers-color-scheme: light) {
-        :root:not([data-theme="dark"]) .mock-window {
-          --text: #f4ecf5; --text-secondary: #b89cba;
-          --surface: #1a1020; --surface-raised: #2e1a33;
-          --border: #3d2442; --green: #2eb67d;
-          --green-glow: rgba(46, 182, 125, .2);
-          --accent-bright: #7c3085;
-          --accent-glow: rgba(97, 31, 105, .25);
+      @media (max-width: 820px) {
+        .links {
+          display: none;
+        }
+        .brand {
+          margin-right: auto;
         }
       }
-      :root[data-theme="light"] .mock-window {
-        --text: #f4ecf5; --text-secondary: #b89cba;
-        --surface: #1a1020; --surface-raised: #2e1a33;
-        --border: #3d2442; --green: #2eb67d;
-        --green-glow: rgba(46, 182, 125, .2);
-        --accent-bright: #7c3085;
-        --accent-glow: rgba(97, 31, 105, .25);
+      .hero {
+        padding: clamp(3rem, 2rem + 4vw, 5.5rem) 0 var(--space);
       }
-
-      /* ── Theme toggle ── */
-      .theme-toggle {
-        position: fixed; top: 1rem; right: 1rem; z-index: 50;
-        width: 2.4rem; height: 2.4rem; border-radius: 50%;
-        border: 1px solid var(--border);
-        background: color-mix(in srgb, var(--surface) 85%, transparent);
-        backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-        cursor: pointer; display: grid; place-items: center;
-        font-size: 1.15rem; line-height: 1; padding: 0;
-        color: var(--text); font-family: var(--sans);
-        transition: transform .2s var(--ease), border-color .2s var(--ease), box-shadow .2s var(--ease);
+      .hero .wrap {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: clamp(2rem, 1rem + 4vw, 4.5rem);
+        align-items: center;
       }
-      .theme-toggle:hover { transform: translateY(-2px); border-color: var(--accent-bright); box-shadow: 0 4px 16px rgba(0,0,0,.15); }
-      .theme-toggle:active { transform: scale(.95); }
-      .theme-toggle:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+      .postmark {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        margin: 0 0 1.4rem;
+        padding: 0.35rem 0.9rem;
+        border: 2px solid var(--red);
+        border-radius: 999px;
+        color: var(--red);
+        font: 700 0.78rem var(--mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        transform: rotate(-2deg);
+      }
+      h1 {
+        margin: 0;
+        font: 800 clamp(2.7rem, 1.4rem + 4.8vw, 5.4rem)/0.98 var(--slab);
+        letter-spacing: -0.03em;
+        color: var(--navy);
+      }
+      h1 em {
+        font-style: normal;
+        color: var(--red);
+        text-decoration: underline wavy
+          color-mix(in srgb, var(--red) 50%, transparent);
+        text-underline-offset: 0.16em;
+        text-decoration-thickness: 0.05em;
+      }
+      .lede {
+        max-width: 33rem;
+        margin: 1.5rem 0 2rem;
+        font-size: 1.16rem;
+        color: var(--muted);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.8rem;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.8rem 1.25rem;
+        border: 2px solid var(--navy);
+        border-radius: 0.5rem;
+        background: var(--card);
+        color: var(--navy);
+        font: 700 0.95rem var(--sans);
+        text-decoration: none;
+        box-shadow: 4px 4px 0 var(--navy);
+        transition:
+          transform 0.2s var(--ease),
+          box-shadow 0.2s var(--ease);
+      }
+      .btn:hover {
+        transform: translate(-2px, -2px);
+        box-shadow: 6px 6px 0 var(--navy);
+      }
+      .btn.red {
+        background: var(--red);
+        border-color: var(--red);
+        color: #fff;
+        box-shadow: 4px 4px 0 var(--navy);
+      }
+      .private {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 1.6rem;
+        padding: 0.5rem 0.8rem;
+        border: 1.5px dashed var(--line);
+        border-radius: 0.5rem;
+        font: 0.82rem var(--sans);
+        color: var(--muted);
+      }
+      .private .ic {
+        color: var(--gold);
+      }
+      @media (max-width: 960px) {
+        .hero .wrap {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      /* chat mock */
+      .desk {
+        position: relative;
+      }
+      .letter {
+        position: relative;
+        padding: 12px;
+        border-radius: 1rem;
+        background: var(--stripe), var(--card);
+        box-shadow: 0 30px 60px -30px rgb(29 43 83 / 50%);
+      }
+      .chat {
+        border-radius: 0.6rem;
+        background: #fff;
+        color: #1b1d2a;
+        overflow: hidden;
+        min-height: 430px;
+        display: flex;
+        flex-direction: column;
+      }
+      :root[data-theme="dark"] .chat {
+        background: #0f1428;
+        color: #eceaf3;
+      }
+      .chat-top {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.7rem 1rem;
+        border-bottom: 1px solid #e9e4d8;
+        font: 700 0.85rem var(--sans);
+      }
+      :root[data-theme="dark"] .chat-top {
+        border-color: #2c365a;
+      }
+      .chat-top small {
+        margin-left: auto;
+        font: 400 0.72rem var(--mono);
+        color: #8a8697;
+      }
+      .feed {
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+        padding: 1rem;
+        flex: 1;
+        justify-content: flex-end;
+        font-size: 0.86rem;
+      }
+      .msg {
+        display: grid;
+        grid-template-columns: 2rem 1fr;
+        gap: 0.6rem;
+        animation: in 0.5s var(--ease) both;
+      }
+      .av {
+        display: grid;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 0.45rem;
+        background: var(--navy);
+        color: #fff;
+        font: 700 0.8rem var(--sans);
+      }
+      :root[data-theme="dark"] .av {
+        background: #3b4a7a;
+      }
+      .av.bot {
+        background: var(--red);
+      }
+      .msg b {
+        font-size: 0.84rem;
+      }
+      .msg b small {
+        margin-left: 0.35rem;
+        padding: 0.02rem 0.3rem;
+        border-radius: 0.2rem;
+        background: #ece7da;
+        color: #6b6778;
+        font: 600 0.6rem var(--sans);
+        vertical-align: middle;
+      }
+      :root[data-theme="dark"] .msg b small {
+        background: #2c365a;
+        color: #c9c5d6;
+      }
+      .msg p {
+        margin: 0.15rem 0 0;
+      }
+      .choices {
+        display: flex;
+        gap: 0.4rem;
+        margin-top: 0.5rem;
+      }
+      .choices span {
+        padding: 0.3rem 0.7rem;
+        border: 1px solid #d6d0c2;
+        border-radius: 0.35rem;
+        font: 700 0.76rem var(--sans);
+      }
+      .choices span.go {
+        background: var(--green);
+        border-color: var(--green);
+        color: #fff;
+      }
+      .modal {
+        margin-top: 0.5rem;
+        padding: 0.7rem 0.8rem;
+        border: 1px solid #e1dbcd;
+        border-radius: 0.5rem;
+        background: #faf7f0;
+        font-size: 0.78rem;
+        display: grid;
+        gap: 0.3rem;
+      }
+      :root[data-theme="dark"] .modal {
+        background: #182042;
+        border-color: #2c365a;
+      }
+      .modal div {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+      .modal span {
+        color: #8a8697;
+      }
+      .prog {
+        margin-top: 0.5rem;
+        height: 0.5rem;
+        border-radius: 999px;
+        background: #ece7da;
+        overflow: hidden;
+      }
+      .prog i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: var(--blue);
+        transition: width 0.25s linear;
+      }
+      .report {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.4rem;
+        margin-top: 0.5rem;
+      }
+      .report div {
+        padding: 0.45rem;
+        border-radius: 0.4rem;
+        background: #f3efe4;
+        text-align: center;
+        font-size: 0.7rem;
+        color: #6b6778;
+      }
+      :root[data-theme="dark"] .report div {
+        background: #182042;
+        color: #a9a6b8;
+      }
+      .report b {
+        display: block;
+        font: 800 1.1rem var(--slab);
+        color: #1b1d2a;
+      }
+      :root[data-theme="dark"] .report b {
+        color: #f3eddd;
+      }
+      .report .ok b {
+        color: var(--green);
+      }
+      .report .bad b {
+        color: var(--red);
+      }
+      @keyframes in {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+      }
+      .flyers {
+        position: absolute;
+        right: -1rem;
+        top: -1.5rem;
+        width: 9rem;
+        height: 9rem;
+        pointer-events: none;
+      }
+      .flyers span {
+        position: absolute;
+        right: 0;
+        top: 40%;
+        display: grid;
+        place-items: center;
+        width: 2.6rem;
+        height: 1.8rem;
+        border-radius: 0.25rem;
+        background: var(--card);
+        border: 1.5px solid var(--line);
+        color: var(--red);
+        box-shadow: 0 6px 14px -6px rgb(0 0 0 / 30%);
+        animation: fly 3.6s ease-in infinite;
+        opacity: 0;
+      }
+      .flyers span:nth-child(2) {
+        animation-delay: 1.2s;
+      }
+      .flyers span:nth-child(3) {
+        animation-delay: 2.4s;
+      }
+      .flyers .ic {
+        width: 0.95rem;
+        height: 0.95rem;
+      }
+      @keyframes fly {
+        0% {
+          opacity: 0;
+          transform: translate(0, 40px) rotate(0);
+        }
+        15% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          transform: translate(70px, -90px) rotate(18deg);
+        }
+      }
+      /* sections */
+      section {
+        padding: var(--space) 0 0;
+      }
+      .kicker {
+        display: inline-block;
+        margin: 0 0 0.8rem;
+        font: 700 0.8rem var(--mono);
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--red);
+      }
+      h2 {
+        max-width: 22ch;
+        margin: 0 0 1rem;
+        font: 800 clamp(2rem, 1.2rem + 2.6vw, 3.3rem)/1.04 var(--slab);
+        letter-spacing: -0.025em;
+        color: var(--navy);
+      }
+      h2 em {
+        font-style: normal;
+        color: var(--red);
+      }
+      .sub {
+        max-width: 40rem;
+        margin: 0 0 2.6rem;
+        color: var(--muted);
+        font-size: 1.06rem;
+      }
+      h3 {
+        margin: 0 0 0.4rem;
+        font: 800 1.15rem/1.25 var(--slab);
+        color: var(--navy);
+      }
+      /* stamps */
+      .stamps {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.4rem;
+      }
+      .stamp {
+        padding: 10px;
+        background:
+          radial-gradient(
+              circle,
+              var(--paper) 4px,
+              transparent 4.5px
+            ) -7px -7px/14px
+            14px,
+          var(--sc, var(--navy));
+        transition: transform 0.3s var(--ease);
+      }
+      .stamp:nth-child(3n + 1) {
+        --sc: var(--navy);
+      }
+      .stamp:nth-child(3n + 2) {
+        --sc: var(--red);
+      }
+      .stamp:nth-child(3n) {
+        --sc: var(--blue);
+      }
+      :root[data-theme="dark"] .stamp:nth-child(3n + 1) {
+        --sc: #3b4a7a;
+      }
+      .stamp:hover {
+        transform: rotate(-1.5deg) translateY(-4px);
+      }
+      .stamp-in {
+        position: relative;
+        height: 100%;
+        padding: 1.5rem;
+        background: var(--card);
+      }
+      .stamp-in .val {
+        position: absolute;
+        right: 1rem;
+        top: 0.8rem;
+        font: 700 0.7rem var(--mono);
+        color: var(--sc, var(--navy));
+        letter-spacing: 0.08em;
+      }
+      .stamp-in .glyph {
+        display: grid;
+        place-items: center;
+        width: 2.6rem;
+        height: 2.6rem;
+        margin-bottom: 1rem;
+        border-radius: 50%;
+        border: 2px solid currentColor;
+        color: var(--sc, var(--navy));
+      }
+      :root[data-theme="dark"] .stamp-in .glyph,
+      :root[data-theme="dark"] .stamp-in .val {
+        color: var(--ink);
+      }
+      .stamp-in p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+      @media (max-width: 900px) {
+        .stamps {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 600px) {
+        .stamps {
+          grid-template-columns: 1fr;
+        }
+      }
+      /* route */
+      .route {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 2.6rem 1.6rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        counter-reset: r;
+      }
+      .route li {
+        position: relative;
+        padding: 1.3rem 1.3rem 1.3rem 4.6rem;
+        border: 1.5px solid var(--line);
+        border-radius: 0.8rem;
+        background: var(--card);
+        counter-increment: r;
+      }
+      .route li::before {
+        content: counter(r);
+        position: absolute;
+        left: 1rem;
+        top: 1.1rem;
+        display: grid;
+        place-items: center;
+        width: 2.6rem;
+        height: 2.6rem;
+        border: 2px dashed var(--red);
+        border-radius: 50%;
+        color: var(--red);
+        font: 800 1.1rem var(--slab);
+        transform: rotate(-8deg);
+      }
+      .route p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.93rem;
+      }
+      .route b {
+        color: var(--ink);
+      }
+      @media (max-width: 900px) {
+        .route {
+          grid-template-columns: 1fr;
+        }
+      }
+      /* queue */
+      .queue {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 2.4rem;
+        align-items: center;
+        padding: 2.2rem;
+        border-radius: 1.2rem;
+        background: var(--navy);
+        color: #f3eddd;
+      }
+      :root[data-theme="dark"] .queue {
+        background: #0c1124;
+        border: 1px solid var(--line);
+      }
+      .queue h2 {
+        color: #f3eddd;
+      }
+      .queue .sub {
+        color: #c6c2d4;
+        margin-bottom: 0;
+      }
+      .queue h2 em {
+        color: #ff8a7a;
+      }
+      .lane {
+        position: relative;
+        height: 13rem;
+        border-radius: 0.8rem;
+        background: rgb(255 255 255 / 6%);
+        overflow: hidden;
+      }
+      .lane .box {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        display: grid;
+        place-items: center;
+        gap: 0.2rem;
+        width: 8.5rem;
+        padding: 0.8rem;
+        border: 2px solid #f3eddd;
+        border-radius: 0.6rem;
+        transform: translate(-50%, -50%);
+        text-align: center;
+        font: 700 0.8rem var(--mono);
+        background: var(--navy);
+        z-index: 2;
+      }
+      :root[data-theme="dark"] .lane .box {
+        background: #0c1124;
+      }
+      .lane .box small {
+        font-weight: 400;
+        color: #c6c2d4;
+      }
+      .lane .env {
+        position: absolute;
+        top: 50%;
+        left: -3rem;
+        display: grid;
+        place-items: center;
+        width: 2.4rem;
+        height: 1.6rem;
+        margin-top: -0.8rem;
+        border-radius: 0.2rem;
+        background: #f3eddd;
+        color: var(--red);
+        animation: lane 4s linear infinite;
+      }
+      .lane .env .ic {
+        width: 0.9rem;
+        height: 0.9rem;
+      }
+      .lane .env:nth-child(2) {
+        animation-delay: -1s;
+      }
+      .lane .env:nth-child(3) {
+        animation-delay: -2s;
+      }
+      .lane .env:nth-child(4) {
+        animation-delay: -3s;
+      }
+      @keyframes lane {
+        to {
+          left: calc(100% + 1rem);
+        }
+      }
+      .lane .tick {
+        position: absolute;
+        bottom: 0.7rem;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font: 0.72rem var(--mono);
+        color: #c6c2d4;
+      }
+      @media (max-width: 860px) {
+        .queue {
+          grid-template-columns: 1fr;
+        }
+      }
+      /* demo + arch */
+      .media {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 1.4rem;
+      }
+      .frame {
+        position: relative;
+        aspect-ratio: 16/9;
+        border-radius: 0.9rem;
+        overflow: hidden;
+        border: 1.5px solid var(--line);
+        background: var(--card);
+      }
+      .frame iframe {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+      .facade {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        align-content: center;
+        gap: 0.8rem;
+        width: 100%;
+        border: 0;
+        background: var(--stripe), var(--navy);
+        background-blend-mode: normal;
+        color: #fff;
+        cursor: pointer;
+        font: 700 1rem var(--sans);
+      }
+      .facade::before {
+        content: "";
+        position: absolute;
+        inset: 12px;
+        border-radius: 0.4rem;
+        background: var(--navy);
+      }
+      .facade > * {
+        position: relative;
+      }
+      .facade .play {
+        display: grid;
+        place-items: center;
+        width: 4rem;
+        height: 4rem;
+        border-radius: 50%;
+        background: var(--red);
+        transition: transform 0.25s var(--ease);
+      }
+      .facade:hover .play {
+        transform: scale(1.08);
+      }
+      .facade small {
+        font: 400 0.75rem var(--mono);
+        color: #c6c2d4;
+      }
+      .cap {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-top: 0.6rem;
+        font-size: 0.86rem;
+        color: var(--muted);
+      }
+      .cap a {
+        color: var(--blue);
+        font-weight: 600;
+      }
+      @media (max-width: 860px) {
+        .media {
+          grid-template-columns: 1fr;
+        }
+      }
+      .note {
+        display: flex;
+        gap: 1rem;
+        align-items: flex-start;
+        margin-top: 2rem;
+        padding: 1.3rem 1.4rem;
+        border-left: 4px solid var(--gold);
+        border-radius: 0.6rem;
+        background: var(--card);
+      }
+      .note .ic {
+        color: var(--gold);
+        margin-top: 0.2rem;
+      }
+      .note p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .note b {
+        color: var(--ink);
+      }
+      .stack {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 1.6rem;
+      }
+      .stack span {
+        padding: 0.3rem 0.7rem;
+        border: 1.5px solid var(--line);
+        border-radius: 0.4rem;
+        background: var(--card);
+        font: 700 0.78rem var(--mono);
+      }
+      footer {
+        margin-top: var(--space);
+        padding: 2.4rem 0 3rem;
+        border-top: 1px solid var(--line);
+        position: relative;
+      }
+      footer::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 8px;
+        background: var(--stripe);
+      }
+      footer .wrap {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 1rem;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      footer a {
+        color: var(--ink);
+      }
+      .reveal {
+        opacity: 0;
+        transform: translateY(16px);
+        transition:
+          opacity 0.7s var(--ease),
+          transform 0.7s var(--ease);
+      }
+      .reveal.visible {
+        opacity: 1;
+        transform: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+        .reveal {
+          opacity: 1;
+          transform: none;
+        }
+        .lane .env:nth-child(1) {
+          left: 12%;
+        }
+        .lane .env:nth-child(2) {
+          left: 78%;
+        }
+        html {
+          scroll-behavior: auto;
+        }
+      }
     </style>
-    <script>
-      /* Apply stored theme immediately to prevent flash */
-      (function(){var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)})();
-    </script>
   </head>
   <body>
-    <!-- Portfolio nav -->
-    <nav class="nav-home" id="navHome" hidden aria-label="Back to portfolio">
-      <a class="nav-btn" id="navBack" href="https://karantrehan3.github.io/" rel="noopener" aria-label="Back">&#8592; <span class="nav-label">Back</span></a>
-      <a class="nav-btn" href="https://karantrehan3.github.io/" rel="noopener" aria-label="Home">&#8962; <span class="nav-label">Home</span></a>
-    </nav>
-
-    <!-- Theme toggle -->
-    <button class="theme-toggle" id="themeToggle" aria-label="Switch to light mode" title="Toggle theme"></button>
-
-    <!-- Hero -->
-    <header class="hero">
+    <header class="bar">
       <div class="wrap">
-        <div class="hero-inner">
-          <div class="hero-text">
-            <h1>Slack <span class="h1-accent">DM Sender</span></h1>
-            <p class="tagline">A Slack bot that sends direct messages as you &#8212; filter recipients, fire now or schedule for later, all rate-limited so you never trip Slack&#8217;s caps.</p>
-            <div class="hero-actions">
-              <a class="btn btn-primary" href="#demo">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 2.5v11l9-5.5-9-5.5z" fill="currentColor"/></svg>
-                Watch the demo
-              </a>
-              <a class="btn btn-ghost" href="https://github.com/karantrehan3/dm-sender-public" rel="noopener">View on GitHub</a>
-            </div>
-            <div class="hero-stack">
-              <span>Slack API</span> <span>OAuth 2.0</span> <span>Node.js</span> <span>Redis</span> <span>BullMQ</span>
-            </div>
-            <div class="private-badge" aria-label="Source code is private">
-              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 4v-1a4 4 0 118 0v1h1a1 1 0 011 1v8a1 1 0 01-1 1H3a1 1 0 01-1-1V5a1 1 0 011-1h1zm2-1a2 2 0 114 0v1H6V3zm2 6a1 1 0 100 2 1 1 0 000-2z"/></svg>
-              Internal tool &#8212; source is private
-            </div>
-          </div>
-
-          <!-- Animated Slack mock -->
-          <div class="hero-mock" aria-hidden="true">
-            <div class="mock-window">
-              <div class="mock-bar">
-                <span class="mock-dot mock-dot--r"></span>
-                <span class="mock-dot mock-dot--y"></span>
-                <span class="mock-dot mock-dot--g"></span>
-                <span class="mock-title">Thread &#8212; DM-Sender</span>
-              </div>
-              <div class="mock-body" id="mockBody">
-                <!-- User message -->
-                <div class="mock-msg" id="mockUserMsg">
-                  <div class="mock-avatar" style="background:#4a154b">K</div>
-                  <div>
-                    <div class="mock-msg-header">
-                      <span class="mock-name">Karan Trehan</span>
-                      <span class="mock-time">Just now</span>
-                    </div>
-                    <div class="mock-msg-text">Hey There &#128075;,<br>We are conducting a session on LLMs in Production this weekend.</div>
-                  </div>
-                </div>
-                <!-- Bot reply -->
-                <div class="mock-msg" id="mockBotMsg">
-                  <div class="mock-avatar" style="background:var(--surface-raised)">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="var(--accent-bright)"><path d="M2 3l6 4 6-4v1L8 8 2 4V3zm0 3l6 4 6-4v1l-6 4-6-4V6z" opacity=".6"/><path d="M1 2.5A1.5 1.5 0 012.5 1h11A1.5 1.5 0 0115 2.5v9a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 011 11.5v-9z" fill="none" stroke="var(--accent-bright)" stroke-width="1.2"/></svg>
-                  </div>
-                  <div>
-                    <div class="mock-msg-header">
-                      <span class="mock-name">DM-Sender</span>
-                      <span class="mock-badge">APP</span>
-                      <span class="mock-time">Just now</span>
-                    </div>
-                    <div class="mock-msg-text">Hello! &#128075;<br>I have recorded the message you want me to send.</div>
-                    <div class="mock-actions" id="mockActions">
-                      <span class="mock-action-btn btn-green" id="btnSendNow">Send Now</span>
-                      <span class="mock-action-btn" id="btnSendLater">Send Later</span>
-                    </div>
-                  </div>
-                </div>
-                <!-- Bot sending status -->
-                <div class="mock-msg" id="mockSendingMsg">
-                  <div class="mock-avatar" style="background:var(--surface-raised)">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="var(--accent-bright)"><path d="M1 2.5A1.5 1.5 0 012.5 1h11A1.5 1.5 0 0115 2.5v9a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 011 11.5v-9z" fill="none" stroke="var(--accent-bright)" stroke-width="1.2"/></svg>
-                  </div>
-                  <div>
-                    <div class="mock-msg-header">
-                      <span class="mock-name">DM-Sender</span>
-                      <span class="mock-badge">APP</span>
-                    </div>
-                    <div class="mock-msg-text" id="mockStatusText">&#128296; Initiating, sending DMs...</div>
-                    <div class="mock-report" id="mockReport">
-                      <span class="stat-label">All DMs have been sent.</span><br>
-                      Sent to <span class="stat-ok">@Karan 1</span><br>
-                      <span class="stat-label">Total</span> &#8212; 1 &nbsp; <span class="stat-ok">Successful &#8212; 1</span> &nbsp; Failed &#8212; 0
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <nav
+          class="nav-home"
+          id="navHome"
+          hidden
+          aria-label="Back to portfolio"
+        >
+          <a id="navBack" href="https://karantrehan3.github.io/" rel="noopener"
+            >&#8592; Back</a
+          ><a href="https://karantrehan3.github.io/" rel="noopener">Home</a>
+        </nav>
+        <a class="brand" href="#top"
+          ><span class="env"
+            ><svg
+              class="ic"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect width="20" height="16" x="2" y="4" rx="2" />
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg></span
+          >DM-Sender</a
+        >
+        <nav class="links" aria-label="Sections">
+          <a href="#features">Features</a><a href="#route">How it works</a
+          ><a href="#queue">Rate limits</a><a href="#demo">Demo</a>
+        </nav>
+        <a
+          class="icon-btn"
+          href="https://github.com/karantrehan3/dm-sender-public"
+          aria-label="DM-Sender on GitHub"
+          ><svg
+            class="ic"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"
+            />
+            <path d="M9 18c-4.51 2-5-2-7-2" /></svg
+        ></a>
+        <button
+          class="icon-btn"
+          id="themeToggle"
+          type="button"
+          aria-label="Switch theme"
+        >
+          <svg
+            class="ic when-light"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg
+          ><svg
+            class="ic when-dark"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2" />
+            <path d="M12 20v2" />
+            <path d="m4.93 4.93 1.41 1.41" />
+            <path d="m17.66 17.66 1.41 1.41" />
+            <path d="M2 12h2" />
+            <path d="M20 12h2" />
+            <path d="m6.34 17.66-1.41 1.41" />
+            <path d="m19.07 4.93-1.41 1.41" />
+          </svg>
+        </button>
       </div>
     </header>
 
-    <main>
-      <!-- Features -->
-      <section id="features" class="reveal">
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-title">
         <div class="wrap">
-          <p class="section-label">Features</p>
-          <h2>Everything you need to message your workspace</h2>
-          <div class="feat-grid">
-            <div class="feat-card">
-              <h3>
-                <span class="feat-icon feat-icon--purple" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 16 16" fill="var(--accent-bright)"><path d="M2 3a1 1 0 011-1h10a1 1 0 011 1v8a1 1 0 01-1 1H5l-3 3V3z"/></svg>
-                </span>
-                DM as yourself
-              </h3>
-              <p>Messages arrive from your own Slack identity &#8212; not a faceless bot. Recipients see your name, avatar, and can reply directly to you.</p>
+          <div>
+            <p class="postmark">
+              <svg
+                class="ic"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="3" height="8" x="13" y="2" rx="1.5" />
+                <path d="M19 8.5V10h1.5A1.5 1.5 0 1 0 19 8.5" />
+                <rect width="3" height="8" x="8" y="14" rx="1.5" />
+                <path d="M5 15.5V14H3.5A1.5 1.5 0 1 0 5 15.5" />
+                <rect width="8" height="3" x="14" y="13" rx="1.5" />
+                <path d="M15.5 19H14v1.5a1.5 1.5 0 1 0 1.5-1.5" />
+                <rect width="8" height="3" x="2" y="8" rx="1.5" />
+                <path d="M8.5 5H10V3.5A1.5 1.5 0 1 0 8.5 5" />
+              </svg>
+              Slack bot &#183; OAuth &#183; BullMQ
+            </p>
+            <h1 id="hero-title">
+              Your message. Their DMs. <em>Sent as you.</em>
+            </h1>
+            <p class="lede">
+              Write it once, pick who gets it, and DM-Sender delivers it from
+              your own Slack account, now or at the exact time you choose. A
+              queue paces every message so you never hit Slack's limits.
+            </p>
+            <div class="actions">
+              <a class="btn red" href="#demo"
+                ><svg
+                  class="ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <polygon points="6 3 20 12 6 21 6 3" fill="currentColor" />
+                </svg>
+                Watch the demo</a
+              >
+              <a class="btn" href="#route"
+                >How it works
+                <svg
+                  class="ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" /></svg
+              ></a>
             </div>
-            <div class="feat-card">
-              <h3>
-                <span class="feat-icon feat-icon--green" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 16 16" fill="var(--green)"><path d="M8 1a7 7 0 100 14A7 7 0 008 1zm0 1.5a5.5 5.5 0 110 11 5.5 5.5 0 010-11zM7.25 4v4.5l3.5 2.1.75-1.24-2.75-1.63V4h-1.5z"/></svg>
-                </span>
-                Schedule for later
-              </h3>
-              <p>Pick an exact date and time for delivery. Messages land in the BullMQ queue and fire when the clock hits your chosen moment.</p>
+            <p class="private">
+              <svg
+                class="ic"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="18" height="11" x="3" y="11" rx="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              Runs as an internal tool at my org, so the source is private.
+            </p>
+          </div>
+          <div class="desk" aria-hidden="true">
+            <div class="flyers">
+              <span
+                ><svg
+                  class="ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="20" height="16" x="2" y="4" rx="2" />
+                  <path
+                    d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"
+                  /></svg></span
+              ><span
+                ><svg
+                  class="ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="20" height="16" x="2" y="4" rx="2" />
+                  <path
+                    d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"
+                  /></svg></span
+              ><span
+                ><svg
+                  class="ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="20" height="16" x="2" y="4" rx="2" />
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg
+              ></span>
             </div>
-            <div class="feat-card">
-              <h3>
-                <span class="feat-icon feat-icon--purple" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 16 16" fill="var(--accent-bright)"><path d="M6.5 1A5.5 5.5 0 001 6.5 5.5 5.5 0 006.5 12a5.47 5.47 0 003.44-1.22l3.14 3.14a.75.75 0 001.06-1.06l-3.14-3.14A5.47 5.47 0 0012 6.5 5.5 5.5 0 006.5 1zM2.5 6.5a4 4 0 118 0 4 4 0 01-8 0z"/></svg>
-                </span>
-                Filter and select
-              </h3>
-              <p>Narrow your recipient list with criteria-based filters before sending. Target the exact audience you need from your entire workspace.</p>
-            </div>
-            <div class="feat-card">
-              <h3>
-                <span class="feat-icon feat-icon--green" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 16 16" fill="var(--green)"><path d="M3 2h5v2H3v8h10V7h2v5a2 2 0 01-2 2H3a2 2 0 01-2-2V4a2 2 0 012-2zm5 6.59L13.29 3.3a1 1 0 011.42 1.42l-6 6a1 1 0 01-1.42 0l-2-2a1 1 0 011.42-1.42L8 8.59z"/></svg>
-                </span>
-                Rate-limited by design
-              </h3>
-              <p>A Redis-backed BullMQ queue paces every message so you stay inside Slack&#8217;s API limits, even for large recipient lists.</p>
-            </div>
-            <div class="feat-card">
-              <h3>
-                <span class="feat-icon feat-icon--purple" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 16 16" fill="var(--accent-bright)"><path d="M4 4v-1a4 4 0 118 0v1h1a1 1 0 011 1v8a1 1 0 01-1 1H3a1 1 0 01-1-1V5a1 1 0 011-1h1zm2-1a2 2 0 114 0v1H6V3zm2 6a1 1 0 100 2 1 1 0 000-2z"/></svg>
-                </span>
-                OAuth and access control
-              </h3>
-              <p>Workspace OAuth handles authentication. An access-control layer with platform-based handling gates who can send and what they can send.</p>
-            </div>
-            <div class="feat-card">
-              <h3>
-                <span class="feat-icon feat-icon--green" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 16 16" fill="var(--green)"><path d="M1 3.5A1.5 1.5 0 012.5 2h11A1.5 1.5 0 0115 3.5v9a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 011 12.5v-9zM2.5 3a.5.5 0 00-.5.5v.72l6 3.86 6-3.86V3.5a.5.5 0 00-.5-.5h-11zM14 5.58l-5.62 3.62a.75.75 0 01-.76 0L2 5.58v6.92a.5.5 0 00.5.5h11a.5.5 0 00.5-.5V5.58z"/></svg>
-                </span>
-                Bulk delivery
-              </h3>
-              <p>Compose one message, deliver it to hundreds. The queue handles concurrency and retries so nothing falls through the cracks.</p>
+            <div class="letter">
+              <div class="chat">
+                <div class="chat-top">
+                  <svg
+                    class="ic"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect width="20" height="16" x="2" y="4" rx="2" />
+                    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                  </svg>
+                  DM-Sender <small>thread</small>
+                </div>
+                <div class="feed" id="feed"></div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- How it works -->
-      <section id="how" class="reveal">
+      <section id="features" aria-labelledby="features-title">
         <div class="wrap">
-          <p class="section-label">How it works</p>
-          <h2>From message to delivered, in six steps</h2>
-          <div class="flow-steps" id="flowSteps">
-            <div class="flow-step" data-step="0">
-              <div style="position:relative">
-                <div class="flow-marker">1</div>
-                <div class="flow-line"><div class="flow-line-fill" id="line0"></div></div>
+          <p class="kicker">Features</p>
+          <h2 id="features-title">
+            Everything you need to <em>message a workspace.</em>
+          </h2>
+          <div class="stamps">
+            <article class="stamp reveal">
+              <div class="stamp-in">
+                <span class="val">01</span
+                ><span class="glyph"
+                  ><svg
+                    class="ic"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg
+                ></span>
+                <h3>DM as yourself</h3>
+                <p>
+                  Messages arrive from your own Slack identity, not a faceless
+                  bot. People see your name and avatar and can reply to you.
+                </p>
               </div>
-              <div class="flow-content">
-                <h3>Send a message to the bot</h3>
-                <p>Write the message you want to broadcast and send it to DM-Sender in Slack. The bot records it.</p>
+            </article>
+            <article class="stamp reveal">
+              <div class="stamp-in">
+                <span class="val">02</span
+                ><span class="glyph"
+                  ><svg
+                    class="ic"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M8 2v4" />
+                    <path d="M16 2v4" />
+                    <rect width="18" height="18" x="3" y="4" rx="2" />
+                    <path d="M3 10h18" /></svg
+                ></span>
+                <h3>Schedule for later</h3>
+                <p>
+                  Pick a date, time and timezone. The message waits in the queue
+                  and goes out when the clock gets there.
+                </p>
               </div>
+            </article>
+            <article class="stamp reveal">
+              <div class="stamp-in">
+                <span class="val">03</span
+                ><span class="glyph"
+                  ><svg
+                    class="ic"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" /></svg
+                ></span>
+                <h3>Filter and select</h3>
+                <p>
+                  Everyone, specific channels, or hand-picked people, then
+                  narrow to active or inactive users.
+                </p>
+              </div>
+            </article>
+            <article class="stamp reveal">
+              <div class="stamp-in">
+                <span class="val">04</span
+                ><span class="glyph"
+                  ><svg
+                    class="ic"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="10" />
+                    <polyline points="12 6 12 12 16 14" /></svg
+                ></span>
+                <h3>Rate-limited by design</h3>
+                <p>
+                  A Redis-backed BullMQ queue paces every message so even a big
+                  list stays inside Slack's API limits.
+                </p>
+              </div>
+            </article>
+            <article class="stamp reveal">
+              <div class="stamp-in">
+                <span class="val">05</span
+                ><span class="glyph"
+                  ><svg
+                    class="ic"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"
+                    />
+                    <path d="m21 2-9.6 9.6" />
+                    <circle cx="7.5" cy="15.5" r="5.5" /></svg
+                ></span>
+                <h3>OAuth and access control</h3>
+                <p>
+                  Workspace OAuth signs people in, and an access-control layer
+                  decides who can send, and what.
+                </p>
+              </div>
+            </article>
+            <article class="stamp reveal">
+              <div class="stamp-in">
+                <span class="val">06</span
+                ><span class="glyph"
+                  ><svg
+                    class="ic"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"
+                    /></svg
+                ></span>
+                <h3>Bulk delivery</h3>
+                <p>
+                  One message to hundreds of people. The queue handles
+                  concurrency and retries so nothing is dropped.
+                </p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="route" aria-labelledby="route-title">
+        <div class="wrap">
+          <p class="kicker">How it works</p>
+          <h2 id="route-title">
+            From draft to delivered, <em>in six stops.</em>
+          </h2>
+          <ol class="route">
+            <li class="reveal">
+              <h3>Message the bot</h3>
+              <p>
+                Write what you want to send and DM it to DM-Sender. The bot
+                records it.
+              </p>
+            </li>
+            <li class="reveal">
+              <h3>Pick when</h3>
+              <p>
+                The bot replies in a thread with two buttons: <b>Send now</b> or
+                <b>Send later</b>.
+              </p>
+            </li>
+            <li class="reveal">
+              <h3>Pick who</h3>
+              <p>
+                A form opens: all users, channels or individuals, active or
+                inactive, with link previews on or off.
+              </p>
+            </li>
+            <li class="reveal">
+              <h3>Schedule or fire</h3>
+              <p>
+                Send now goes at once. Send later adds date, time and timezone
+                pickers.
+              </p>
+            </li>
+            <li class="reveal">
+              <h3>Into the queue</h3>
+              <p>
+                BullMQ queues each DM with pacing and retries, inside Slack's
+                limits.
+              </p>
+            </li>
+            <li class="reveal">
+              <h3>Report in thread</h3>
+              <p>
+                When it's done, the bot posts totals in the same thread: sent,
+                successful, failed, and who got it.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section id="queue" aria-labelledby="queue-title">
+        <div class="wrap">
+          <div class="queue reveal">
+            <div>
+              <p class="kicker" style="color: #ff8a7a">Rate limits</p>
+              <h2 id="queue-title">Steady beats <em>fast.</em></h2>
+              <p class="sub">
+                Slack throttles apps that send too quickly. DM-Sender never
+                tries: every DM waits its turn in a Redis-backed BullMQ queue,
+                goes out at a safe pace, and is retried if Slack pushes back.
+              </p>
             </div>
-            <div class="flow-step" data-step="1">
-              <div style="position:relative">
-                <div class="flow-marker">2</div>
-                <div class="flow-line"><div class="flow-line-fill" id="line1"></div></div>
+            <div class="lane" aria-hidden="true">
+              <span class="env"
+                ><svg
+                  class="ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="20" height="16" x="2" y="4" rx="2" />
+                  <path
+                    d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"
+                  /></svg></span
+              ><span class="env"
+                ><svg
+                  class="ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="20" height="16" x="2" y="4" rx="2" />
+                  <path
+                    d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"
+                  /></svg></span
+              ><span class="env"
+                ><svg
+                  class="ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="20" height="16" x="2" y="4" rx="2" />
+                  <path
+                    d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"
+                  /></svg></span
+              ><span class="env"
+                ><svg
+                  class="ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect width="20" height="16" x="2" y="4" rx="2" />
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg
+              ></span>
+              <div class="box">
+                <svg
+                  class="ic"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <ellipse cx="12" cy="5" rx="9" ry="3" />
+                  <path d="M3 5V19A9 3 0 0 0 21 19V5" />
+                  <path d="M3 12A9 3 0 0 0 21 12" /></svg
+                >BullMQ<small>Redis &#183; paced &#183; retried</small>
               </div>
-              <div class="flow-content">
-                <h3>Bot replies with options</h3>
-                <p>DM-Sender replies in a thread confirming it recorded your message, with two buttons: <strong>Send Now</strong> or <strong>Send Later</strong>.</p>
-              </div>
-            </div>
-            <div class="flow-step" data-step="2">
-              <div style="position:relative">
-                <div class="flow-marker">3</div>
-                <div class="flow-line"><div class="flow-line-fill" id="line2"></div></div>
-              </div>
-              <div class="flow-content">
-                <h3>Choose audience and options</h3>
-                <p>A modal opens where you select recipients &#8212; all users, specific channels, or individual users. Filter by active/inactive status and toggle link unfurling.</p>
-              </div>
-            </div>
-            <div class="flow-step" data-step="3">
-              <div style="position:relative">
-                <div class="flow-marker">4</div>
-                <div class="flow-line"><div class="flow-line-fill" id="line3"></div></div>
-              </div>
-              <div class="flow-content">
-                <h3>Schedule or send immediately</h3>
-                <p><strong>Send Now</strong> fires right away. <strong>Send Later</strong> adds date, time, and timezone pickers so you control exactly when it lands.</p>
-              </div>
-            </div>
-            <div class="flow-step" data-step="4">
-              <div style="position:relative">
-                <div class="flow-marker">5</div>
-                <div class="flow-line"><div class="flow-line-fill" id="line4"></div></div>
-              </div>
-              <div class="flow-content">
-                <h3>Messages enter the queue</h3>
-                <p>BullMQ enqueues each DM with rate-limiting and retry logic, staying within Slack&#8217;s API caps.</p>
-              </div>
-            </div>
-            <div class="flow-step" data-step="5">
-              <div style="position:relative">
-                <div class="flow-marker">6</div>
-              </div>
-              <div class="flow-content">
-                <h3>Report delivered in thread</h3>
-                <p>Once all DMs are sent, the bot posts a report in the same thread &#8212; total sent, successful, failed, and recipient list.</p>
-              </div>
+              <span class="tick">one at a time, never over the limit</span>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Demo -->
-      <section id="demo" class="reveal">
+      <section id="demo" aria-labelledby="demo-title">
         <div class="wrap">
-          <p class="section-label">Demo</p>
-          <h2>See it in action</h2>
-          <div class="demo-cta">
-            <p>Watch a full walkthrough &#8212; from signing in to watching messages deliver across the workspace.</p>
-          </div>
-          <div class="frame">
-            <iframe
-              src="https://www.youtube-nocookie.com/embed/zx8KLtRwqms"
-              title="Slack DM Sender demo video"
-              loading="lazy"
-              allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              referrerpolicy="strict-origin-when-cross-origin"
-              allowfullscreen
-            ></iframe>
+          <p class="kicker">See it</p>
+          <h2 id="demo-title">The walkthrough and <em>the blueprint.</em></h2>
+          <div class="media">
+            <div>
+              <div class="frame" id="videoFrame">
+                <button
+                  class="facade"
+                  type="button"
+                  id="playVideo"
+                  aria-label="Play the DM-Sender demo video"
+                >
+                  <span class="play"
+                    ><svg
+                      class="ic"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <polygon
+                        points="6 3 20 12 6 21 6 3"
+                        fill="currentColor"
+                      /></svg></span
+                  ><span>Watch the walkthrough</span
+                  ><small>loads from YouTube when you click</small>
+                </button>
+              </div>
+              <div class="cap">
+                <span
+                  >Signing in to messages arriving across the workspace.</span
+                ><a href="https://www.youtube.com/watch?v=zx8KLtRwqms"
+                  >YouTube</a
+                >
+              </div>
+            </div>
+            <div>
+              <div class="frame">
+                <iframe
+                  src="https://whimsical.com/embed/P7YCu8HxGDRgpdEhf8xY1a@6HYTAunKLgTTiphjupcRRwBBiyCrgcLFESPq9AnMJXxTj4N"
+                  title="DM-Sender architecture diagram"
+                  loading="lazy"
+                  style="background: #fff"
+                ></iframe>
+              </div>
+              <div class="cap">
+                <span
+                  >Architecture: Slack, OAuth, the bot, Redis and BullMQ.</span
+                ><a
+                  href="https://whimsical.com/P7YCu8HxGDRgpdEhf8xY1a@6HYTAunKLgTTiphjupcRRwBBiyCrgcLFESPq9AnMJXxTj4N"
+                  >Open diagram</a
+                >
+              </div>
+            </div>
           </div>
           <div class="note">
-            <p><strong>Source code is private.</strong> This runs as an internal tool at my current org, as a security measure. The public repo hosts only this landing page. Want a closer look? Email <a href="mailto:karantrehan3@gmail.com">karantrehan3@gmail.com</a>.</p>
+            <svg
+              class="ic"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect width="18" height="11" x="3" y="11" rx="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            <p>
+              <b>The source code is private.</b> DM-Sender runs as an internal
+              tool at my current org, so as a security measure this public repo
+              hosts only this page. Want a closer look? Email
+              <a href="mailto:karantrehan3@gmail.com">karantrehan3@gmail.com</a
+              >.
+            </p>
           </div>
-        </div>
-      </section>
-
-      <!-- Architecture -->
-      <section id="architecture" class="reveal">
-        <div class="wrap">
-          <p class="section-label">Architecture</p>
-          <h2>How it&#8217;s built</h2>
-          <div class="frame" style="padding-top:62%">
-            <iframe
-              src="https://whimsical.com/embed/P7YCu8HxGDRgpdEhf8xY1a@6HYTAunKLgTTiphjupcRRwBBiyCrgcLFESPq9AnMJXxTj4N"
-              title="DM Sender architecture diagram"
-              loading="lazy"
-              allowfullscreen
-              style="background:#fff"
-            ></iframe>
+          <div class="stack">
+            <span>Node.js</span><span>Slack API</span><span>OAuth 2.0</span
+            ><span>Redis</span><span>BullMQ</span>
           </div>
         </div>
       </section>
@@ -655,152 +1611,209 @@
 
     <footer>
       <div class="wrap">
-        <p>Built with Node.js, Slack API, Redis &amp; BullMQ &#183; <a href="https://github.com/karantrehan3/dm-sender-public">GitHub</a> &#183; <a href="https://github.com/karantrehan3/dm-sender-public/blob/master/LICENSE">MIT</a></p>
-        <p>&#169; 2024 Karan Trehan</p>
+        <span>DM-Sender &#183; MIT &#183; &#169; 2024 Karan Trehan</span>
+        <span
+          ><a href="https://github.com/karantrehan3/dm-sender-public">GitHub</a>
+          &#183;
+          <a
+            href="https://github.com/karantrehan3/dm-sender-public/blob/master/LICENSE"
+            >Licence</a
+          ></span
+        >
       </div>
     </footer>
 
     <script>
-    (function () {
-      /* ── Configurable timing (ms) ── */
-      var REDUCED_MOTION_DELAY = 50;
-      var MOCK_INITIAL_DELAY = 400;
-      var MOCK_USER_MSG_DELAY = 700;
-      var MOCK_ACTIONS_DELAY = 500;
-      var MOCK_HIGHLIGHT_DELAY = 800;
-      var MOCK_SEND_DELAY = 600;
-      var MOCK_STATUS_DELAY = 1200;
-      var MOCK_RESTART_DELAY = 3000;
-      var FLOW_MARKER_DELAY = 200;
-      var FLOW_LINE_DELAY = 400;
-
-      /* ── Theme toggle ── */
-      var toggle = document.getElementById('themeToggle');
-      var root = document.documentElement;
-
-      function getEffectiveTheme() {
-        var stored = localStorage.getItem('theme');
-        if (stored === 'light' || stored === 'dark') return stored;
-        return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-      }
-
-      function applyTheme(theme) {
-        root.setAttribute('data-theme', theme);
-        toggle.textContent = theme === 'dark' ? '☀️' : '🌙';
-        toggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-      }
-
-      applyTheme(getEffectiveTheme());
-
-      toggle.addEventListener('click', function () {
-        var next = getEffectiveTheme() === 'dark' ? 'light' : 'dark';
-        localStorage.setItem('theme', next);
-        applyTheme(next);
-      });
-
-      /* ── Portfolio nav ── */
-      if (new URLSearchParams(location.search).get('ref') === 'portfolio') {
-        var nav = document.getElementById('navHome');
-        if (nav) nav.removeAttribute('hidden');
-        document.body.classList.add('has-nav');
-        var back = document.getElementById('navBack');
-        if (back) back.addEventListener('click', function (e) {
-          if (document.referrer && history.length > 1) { e.preventDefault(); history.back(); }
-        });
-      }
-
-      var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-      /* ── Mock Slack thread animation ── */
-      var mockUserMsg = document.getElementById('mockUserMsg');
-      var mockBotMsg = document.getElementById('mockBotMsg');
-      var mockActions = document.getElementById('mockActions');
-      var btnSendNow = document.getElementById('btnSendNow');
-      var mockSendingMsg = document.getElementById('mockSendingMsg');
-      var mockStatusText = document.getElementById('mockStatusText');
-      var mockReport = document.getElementById('mockReport');
-
-      function resetMock() {
-        [mockUserMsg, mockBotMsg, mockSendingMsg].forEach(function (el) { el.classList.remove('visible'); });
-        mockActions.classList.remove('visible');
-        btnSendNow.classList.remove('highlight');
-        mockReport.classList.remove('visible');
-        mockStatusText.textContent = '🔨 Initiating, sending DMs...';
-      }
-
-      function delay(ms) {
-        return function (cb) { setTimeout(cb, reduceMotion ? REDUCED_MOTION_DELAY : ms); };
-      }
-
-      function runMockCycle() {
-        resetMock();
-        delay(MOCK_INITIAL_DELAY)(function () {
-          mockUserMsg.classList.add('visible');
-          delay(MOCK_USER_MSG_DELAY)(function () {
-            mockBotMsg.classList.add('visible');
-            delay(MOCK_ACTIONS_DELAY)(function () {
-              mockActions.classList.add('visible');
-              delay(MOCK_HIGHLIGHT_DELAY)(function () {
-                btnSendNow.classList.add('highlight');
-                delay(MOCK_SEND_DELAY)(function () {
-                  btnSendNow.classList.remove('highlight');
-                  mockSendingMsg.classList.add('visible');
-                  delay(MOCK_STATUS_DELAY)(function () {
-                    mockStatusText.textContent = '✅ All DMs have been sent.';
-                    mockReport.classList.add('visible');
-                    delay(MOCK_RESTART_DELAY)(function () {
-                      runMockCycle();
-                    });
-                  });
-                });
-              });
+      (function () {
+        var reduceMotion = matchMedia(
+          "(prefers-reduced-motion: reduce)",
+        ).matches;
+        if (new URLSearchParams(location.search).get("ref") === "portfolio") {
+          document.getElementById("navHome").hidden = false;
+          document
+            .getElementById("navBack")
+            .addEventListener("click", function (e) {
+              if (document.referrer && history.length > 1) {
+                e.preventDefault();
+                history.back();
+              }
+            });
+        }
+        var root = document.documentElement;
+        var tt = document.getElementById("themeToggle");
+        if (tt)
+          tt.addEventListener("click", function () {
+            var next =
+              root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+            root.setAttribute("data-theme", next);
+            localStorage.setItem("theme", next);
+          });
+        document.querySelectorAll("[data-copy]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var text = document.getElementById(btn.dataset.copy).textContent;
+            navigator.clipboard.writeText(text).then(function () {
+              var label = btn.querySelector("span");
+              label.textContent = "Copied";
+              btn.classList.add("done");
+              setTimeout(function () {
+                label.textContent = "Copy";
+                btn.classList.remove("done");
+              }, 1500);
             });
           });
         });
-      }
-      runMockCycle();
-
-      /* ── Flow step animation ── */
-      if (!reduceMotion && 'IntersectionObserver' in window) {
-        var flowSteps = document.querySelectorAll('.flow-step');
-        var flowObs = new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            if (!entry.isIntersecting) return;
-            var step = entry.target;
-            var idx = step.getAttribute('data-step');
-            var marker = step.querySelector('.flow-marker');
-            if (marker) {
-              setTimeout(function () {
-                marker.classList.add('done');
-              }, FLOW_MARKER_DELAY);
-            }
-            var line = document.getElementById('line' + idx);
-            if (line) {
-              setTimeout(function () {
-                line.style.height = '100%';
-              }, FLOW_LINE_DELAY);
-            }
-            flowObs.unobserve(step);
+        var items = document.querySelectorAll(".reveal");
+        if (reduceMotion || !("IntersectionObserver" in window)) {
+          items.forEach(function (el) {
+            el.classList.add("visible");
           });
-        }, { threshold: 0.4 });
-        flowSteps.forEach(function (s) { flowObs.observe(s); });
-      } else {
-        document.querySelectorAll('.flow-marker').forEach(function (m) { m.classList.add('done'); });
-        document.querySelectorAll('[id^="line"]').forEach(function (l) { l.style.height = '100%'; });
-      }
-
-      /* ── Scroll reveal ── */
-      if (!reduceMotion && 'IntersectionObserver' in window) {
-        var obs = new IntersectionObserver(function (entries) {
-          entries.forEach(function (e) {
-            if (e.isIntersecting) { e.target.classList.add('visible'); obs.unobserve(e.target); }
+        } else {
+          var io = new IntersectionObserver(
+            function (entries) {
+              entries.forEach(function (e) {
+                if (!e.isIntersecting) return;
+                e.target.classList.add("visible");
+                io.unobserve(e.target);
+              });
+            },
+            { threshold: 0.12 },
+          );
+          items.forEach(function (el) {
+            io.observe(el);
           });
-        }, { threshold: 0.12 });
-        document.querySelectorAll('.reveal').forEach(function (el) { obs.observe(el); });
-      } else {
-        document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('visible'); });
-      }
-    })();
+        }
+
+        // Video loads only when asked for
+        document
+          .getElementById("playVideo")
+          .addEventListener("click", function () {
+            var f = document.createElement("iframe");
+            f.src =
+              "https://www.youtube-nocookie.com/embed/zx8KLtRwqms?autoplay=1";
+            f.title = "DM-Sender demo video";
+            f.allow =
+              "autoplay; encrypted-media; picture-in-picture; fullscreen";
+            f.referrerPolicy = "strict-origin-when-cross-origin";
+            f.allowFullscreen = true;
+            document.getElementById("videoFrame").replaceChildren(f);
+          });
+
+        // The thread demo
+        var feed = document.getElementById("feed");
+        var el = function (tag, cls, text) {
+          var n = document.createElement(tag);
+          if (cls) n.className = cls;
+          if (text != null) n.textContent = text;
+          return n;
+        };
+        var msg = function (bot, name, body) {
+          var m = el("div", "msg");
+          var av = el("span", "av" + (bot ? " bot" : ""), bot ? "DM" : "K");
+          var col = el("div");
+          var who = el("b", "", name);
+          if (bot) who.append(el("small", "", "APP"));
+          col.append(who);
+          body.forEach(function (n) {
+            col.append(n);
+          });
+          m.append(av, col);
+          return m;
+        };
+        var row = function (k, v) {
+          var d = el("div");
+          d.append(el("span", "", k), el("b", "", v));
+          return d;
+        };
+        var TOTAL = 120;
+        var steps = [
+          function () {
+            return msg(false, "Karan", [
+              el(
+                "p",
+                "",
+                "Hey there! We're running a session on LLMs in production this Friday. Grab a seat 👇",
+              ),
+            ]);
+          },
+          function () {
+            var c = el("div", "choices");
+            c.append(
+              el("span", "go", "Send now"),
+              el("span", "", "Send later"),
+            );
+            return msg(true, "DM-Sender", [
+              el("p", "", "Got it, I've recorded your message."),
+              c,
+            ]);
+          },
+          function () {
+            var md = el("div", "modal");
+            md.append(
+              row("Audience", "#engineering"),
+              row("Status", "Active only"),
+              row("Link previews", "Off"),
+              row("When", "Fri 10:00 IST"),
+            );
+            return msg(true, "DM-Sender", [
+              el("p", "", "Scheduled. Here's what goes out:"),
+              md,
+            ]);
+          },
+          function () {
+            var p = el("div", "prog");
+            var i = el("i");
+            p.append(i);
+            var t = el("p", "", "Sending DMs… 0 / " + TOTAL);
+            var n = 0;
+            var tm = setInterval(function () {
+              n = Math.min(TOTAL, n + 8);
+              i.style.width = (n / TOTAL) * 100 + "%";
+              t.textContent = "Sending DMs… " + n + " / " + TOTAL;
+              if (n >= TOTAL) clearInterval(tm);
+            }, 160);
+            return msg(true, "DM-Sender", [t, p]);
+          },
+          function () {
+            var r = el("div", "report");
+            var cell = function (cls, v, k) {
+              var d = el("div", cls);
+              d.append(el("b", "", v), document.createTextNode(k));
+              return d;
+            };
+            r.append(
+              cell("", String(TOTAL), "total"),
+              cell("ok", String(TOTAL - 1), "delivered"),
+              cell("bad", "1", "failed"),
+            );
+            return msg(true, "DM-Sender", [
+              el("p", "", "All DMs have been sent."),
+              r,
+            ]);
+          },
+        ];
+        if (reduceMotion) {
+          steps.forEach(function (s) {
+            feed.append(s());
+          });
+          return;
+        }
+        var i = 0;
+        var tick = function () {
+          if (i >= steps.length) {
+            i = 0;
+            setTimeout(function () {
+              feed.replaceChildren();
+              tick();
+            }, 3500);
+            return;
+          }
+          feed.append(steps[i]());
+          while (feed.children.length > 4) feed.firstElementChild.remove();
+          i++;
+          setTimeout(tick, i === 4 ? 3000 : 1800);
+        };
+        tick();
+      })();
     </script>
   </body>
 </html>
